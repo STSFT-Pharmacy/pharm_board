@@ -1,0 +1,6 @@
+node_modules/
+out/
+obj/
+bin/
+WardDashboard/generated/
+WardDashboard/css/app.css
