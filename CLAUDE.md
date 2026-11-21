@@ -1,6 +1,6 @@
-# Ward List Converter: React rebuild
+# Ward List Dashboard
 
-Rebuild of `report_converter.html` as a React app (in `react_app/`) that ships inside a Power Apps solution. The old page, `build.py` and `tests/` stay as the reference until the React version replaces them.
+React app (in `react_app/`) that ships inside a Power Apps solution. It replaced the old single page `report_converter.html`, which is removed and only exists in git history. `tests/fixtures/` keeps the dummy reports for trying the parser. `app_scripts/` holds the Office Script that fills the workload tracker from the app's Copy patients output.
 
 ## Rules
 
@@ -28,7 +28,7 @@ Bump the version before every build that will be imported, because Power Apps ig
 - Everything runs in the browser. Reports are read locally and never uploaded.
 - Real patient data never goes in the repo. Only the dummy `dg06wardlist*` fixtures may be committed.
 - The NHS number is never part of any output or view.
-- Keep behaviour of the existing parser (`parseWardList`) and Excel export (table name `WardList`, every cell Text, same 14 columns) unless told otherwise.
+- Keep behaviour of the parser (`parseWardList`) and the 14 columns of the Copy patients output unless told otherwise.
 - Do not add features, options or dependencies that were not asked for.
 
 ## Delivery
