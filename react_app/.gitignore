@@ -4,3 +4,4 @@ obj/
 bin/
 WardDashboard/generated/
 WardDashboard/css/app.css
+WardDashboard/clinicians.ts

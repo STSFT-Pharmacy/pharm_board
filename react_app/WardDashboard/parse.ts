@@ -1,3 +1,5 @@
+import { SURGICAL_MNEMONICS } from "./clinicians";
+
 export interface Status {
     code: string;
     dt: string;
@@ -161,3 +163,12 @@ export const directorateOf = (ward: string) => {
     const c = code.replace(/^DG/, "");
     return DIRECTORATES.find(([, members]) => members.some((m) => c === m || (m === "EAU" && c.startsWith("EAU"))))?.[0] ?? "Other";
 };
+
+const SURGICAL = new Set(SURGICAL_MNEMONICS);
+
+export const isSurgicalConsultant = (consultant: string) =>
+    consultant
+        .split(/[\s/]+/)
+        .some((part) => SURGICAL.has(part.replace(/\*/g, "").trim().toUpperCase()));
+
+export const isMedicalBoarder = (p: Patient) => directorateOf(p.ward) === "Surgery" && !!p.consultant && !isSurgicalConsultant(p.consultant);

@@ -1,14 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
 import { Bar, BarChart, CartesianGrid, Cell, Legend, Pie, PieChart, Tooltip, XAxis, YAxis } from "recharts";
-import { ArrowDown, ArrowUp, Loader2, Upload } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, ChevronDown, Copy, Loader2, Upload } from "lucide-react";
 import { version } from "../package.json";
-import { directorateOf, isWardList, latestStatus, parseWardList, type Patient } from "./parse";
+import { directorateOf, isMedicalBoarder, isWardList, latestStatus, parseWardList, type Patient } from "./parse";
 import { pdfToText } from "./pdf";
 import { Button } from "./components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "./components/ui/card";
+import { Checkbox } from "./components/ui/checkbox";
+import { Popover, PopoverContent, PopoverTrigger } from "./components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./components/ui/select";
 import { ChartContainer, ChartLegendContent, ChartTooltipContent, chartColor } from "./components/ui/chart";
-import { WardChart } from "./components/WardChart";
 import { EMPTY_TIME, TimeFilter, timeOk } from "./components/TimeFilter";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./components/ui/table";
 
@@ -22,6 +23,22 @@ const STATUS_COLORS: Record<string, string> = {
     UQ: "#fb7185",
 };
 const colorOf = (status: string) => STATUS_COLORS[status] ?? "#64748b";
+const BANDS = ["Breached", "Due soon", "On track"] as const;
+const BAND_COLORS: Record<string, string> = { Breached: "#dc2626", "Due soon": "#f59e0b", "On track": "#16a34a" };
+const bandOf = (hrs: number) => (hrs >= 24 ? "Breached" : hrs >= 18 ? "Due soon" : "On track");
+const AGEING: [string, number, number][] = [
+    ["0 to 6 hrs", 0, 6],
+    ["6 to 12 hrs", 6, 12],
+    ["12 to 18 hrs", 12, 18],
+    ["18 to 24 hrs", 18, 24],
+    ["24 to 48 hrs", 24, 48],
+    ["48+ hrs", 48, Infinity],
+];
+const duration = (hrs: number) => {
+    const m = Math.round(hrs * 60);
+    return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, "0")}m`;
+};
+
 const chartWard = (ward: string) => (/^EAU[-:]/.test(ward) ? "EAU" : ward);
 const statusOf = (p: Patient) => latestStatus(p).code || NO_PCP;
 const KNOWN_STATUS = ["PRC", "PRI", "TMR", "Q", "UQ"];
@@ -42,6 +59,39 @@ const COLUMNS: { key: string; label: string; get: (p: Patient) => string }[] = [
     { key: "statusAt", label: "Status set", get: (p) => latestStatus(p).dt },
 ];
 
+const EXPORT: [string, (p: Patient) => string][] = [
+    ["ward", (p) => p.ward],
+    ["bed", (p) => p.bed],
+    ["surname", (p) => p.surname],
+    ["forename", (p) => p.forename],
+    ["x_number", (p) => p.mrn],
+    ["dob", (p) => p.dob],
+    ["age", (p) => p.age],
+    ["sex", (p) => p.sex],
+    ["consultant", (p) => p.consultant],
+    ["admit_datetime", (p) => p.admitDateTime],
+    ["notes", (p) => p.notes.join(" | ")],
+    ["status_code", (p) => latestStatus(p).code],
+    ["status_datetime", (p) => latestStatus(p).dt],
+    ["status_comment", (p) => latestStatus(p).comment],
+];
+
+const copyText = async (text: string) => {
+    try {
+        await navigator.clipboard.writeText(text);
+        return true;
+    } catch {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        ta.style.cssText = "position:fixed;left:-9999px;top:0";
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = document.execCommand("copy");
+        ta.remove();
+        return ok;
+    }
+};
+
 const count = (values: string[]) => {
     const m = new Map<string, number>();
     values.forEach((v) => m.set(v, (m.get(v) ?? 0) + 1));
@@ -54,7 +104,10 @@ export function App({ onCount }: { onCount: (n: number) => void }) {
     const [warnings, setWarnings] = useState<string[]>([]);
     const [directorate, setDirectorate] = useState(ALL);
     const [status, setStatus] = useState(ALL);
+    const [selectedWards, setSelectedWards] = useState<string[]>([]);
+    const [boarders, setBoarders] = useState(ALL);
     const [loading, setLoading] = useState("");
+    const [copied, setCopied] = useState("");
     const [admit, setAdmit] = useState(EMPTY_TIME);
     const [statusTime, setStatusTime] = useState(EMPTY_TIME);
     const [sort, setSort] = useState({ key: "ward", dir: 1 });
@@ -98,11 +151,24 @@ export function App({ onCount }: { onCount: (n: number) => void }) {
     const resetFilters = () => {
         setDirectorate(ALL);
         setStatus(ALL);
+        setSelectedWards([]);
+        setBoarders(ALL);
         setAdmit(EMPTY_TIME);
         setStatusTime(EMPTY_TIME);
     };
 
+    const copyRows = async () => {
+        const clean = (v: string) => v.replace(/[\t\r\n]+/g, " ");
+        const text = [EXPORT.map(([h]) => h), ...rows.map((p) => EXPORT.map(([, get]) => get(p)))].map((r) => r.map(clean).join("\t")).join("\n");
+        setCopied((await copyText(text)) ? `Copied ${rows.length} patients` : "Copy failed");
+        setTimeout(() => setCopied(""), 3000);
+    };
+
     const directorates = useMemo(() => [...new Set(patients.map((p) => directorateOf(p.ward)))].sort(), [patients]);
+    const wardOptions = useMemo(
+        () => [...new Set(patients.filter((p) => directorate === ALL || directorateOf(p.ward) === directorate).map((p) => chartWard(p.ward)))].sort(),
+        [patients, directorate],
+    );
     const statuses = useMemo(() => [...new Set(patients.map(statusOf))].sort(), [patients]);
 
     const rows = useMemo(() => {
@@ -112,17 +178,45 @@ export function App({ onCount }: { onCount: (n: number) => void }) {
             .filter(
                 (p) =>
                     (directorate === ALL || directorateOf(p.ward) === directorate) &&
+                    (selectedWards.length === 0 || selectedWards.includes(chartWard(p.ward))) &&
                     (status === ALL || statusOf(p) === status) &&
+                    (boarders === ALL || isMedicalBoarder(p)) &&
                     timeOk(p.admitDateTime, admit, now) &&
                     timeOk(latestStatus(p).dt, statusTime, now),
             )
             .sort((a, b) => col.get(a).localeCompare(col.get(b), undefined, { numeric: true }) * sort.dir);
-    }, [patients, directorate, status, admit, statusTime, sort]);
+    }, [patients, directorate, selectedWards, status, boarders, admit, statusTime, sort]);
 
     const statusConfig = useMemo(() => Object.fromEntries(statuses.map((st) => [st, { label: st, color: colorOf(st) }])), [statuses]);
 
     const perWard = useMemo(() => count(rows.map((p) => chartWard(p.ward))), [rows]);
-    const noPcpPerWard = useMemo(() => count(rows.filter((p) => statusOf(p) === NO_PCP).map((p) => chartWard(p.ward))), [rows]);
+    const waiting = useMemo(() => {
+        const now = Date.now();
+        return rows
+            .filter((p) => statusOf(p) === NO_PCP)
+            .map((p) => ({ p, hrs: Math.max(0, (now - new Date(p.admitDateTime.replace(" ", "T")).getTime()) / 36e5) }))
+            .sort((a, b) => b.hrs - a.hrs);
+    }, [rows]);
+    const ageing = useMemo(() => AGEING.map(([name, lo, hi]) => ({ name, value: waiting.filter((w) => w.hrs >= lo && w.hrs < hi).length, color: lo >= 24 ? BAND_COLORS.Breached : lo >= 18 ? BAND_COLORS["Due soon"] : BAND_COLORS["On track"] })), [waiting]);
+    const wardSummary = useMemo(
+        () =>
+            [...new Set(rows.map((p) => chartWard(p.ward)))]
+                .map((ward) => {
+                    const total = rows.filter((p) => chartWard(p.ward) === ward).length;
+                    const inWard = waiting.filter((w) => chartWard(w.p.ward) === ward);
+                    return {
+                        ward,
+                        total,
+                        noPcp: inWard.length,
+                        breached: inWard.filter((w) => bandOf(w.hrs) === "Breached").length,
+                        dueSoon: inWard.filter((w) => bandOf(w.hrs) === "Due soon").length,
+                        seen: Math.round(((total - inWard.length) / total) * 100),
+                        oldest: inWard.length ? inWard[0].hrs : null,
+                    };
+                })
+                .sort((a, b) => b.breached - a.breached || b.dueSoon - a.dueSoon || b.noPcp - a.noPcp),
+        [rows, waiting],
+    );
     const perStatus = useMemo(() => count(rows.map(statusOf)), [rows]);
     const perDirectorate = useMemo(
         () =>
@@ -161,6 +255,12 @@ export function App({ onCount }: { onCount: (n: number) => void }) {
                         Ward List Dashboard <span className="text-sm font-normal text-slate-500">v{version}</span>
                     </h1>
                     {(patients.length > 0 || loading) && picker}
+                    {patients.length > 0 && (
+                        <Button variant="destructive" title="Copy patients (no NHS number) to paste into Excel" onClick={copyRows}>
+                            {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+                            {copied || "Copy patients"}
+                        </Button>
+                    )}
                     <span className="text-sm text-slate-500">{files.join(", ")}</span>
                     {loading && (
                         <span role="status" className="flex items-center gap-2 text-sm text-slate-700">
@@ -183,7 +283,13 @@ export function App({ onCount }: { onCount: (n: number) => void }) {
                         <Card>
                             <CardContent className="flex flex-col gap-2 p-3">
                                 <div className="flex flex-wrap items-center gap-2">
-                                    <Select value={directorate} onValueChange={setDirectorate}>
+                                    <Select
+                                        value={directorate}
+                                        onValueChange={(d) => {
+                                            setDirectorate(d);
+                                            setSelectedWards([]);
+                                        }}
+                                    >
                                         <SelectTrigger aria-label="Directorate" className="h-8">
                                             <SelectValue />
                                         </SelectTrigger>
@@ -196,6 +302,28 @@ export function App({ onCount }: { onCount: (n: number) => void }) {
                                             ))}
                                         </SelectContent>
                                     </Select>
+                                    <Popover>
+                                        <PopoverTrigger asChild>
+                                            <Button variant="outline" size="sm" className="h-8 w-44 justify-between font-normal" aria-label="Wards">
+                                                {selectedWards.length === 0 ? "All wards" : selectedWards.length === 1 ? selectedWards[0] : `${selectedWards.length} wards`}
+                                                <ChevronDown className="h-4 w-4 opacity-50" />
+                                            </Button>
+                                        </PopoverTrigger>
+                                        <PopoverContent className="flex max-h-80 w-56 flex-col gap-1 overflow-auto p-2">
+                                            <Button variant="ghost" size="sm" className="justify-start" onClick={() => setSelectedWards([])}>
+                                                Clear selection
+                                            </Button>
+                                            {wardOptions.map((w) => (
+                                                <label key={w} className="flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1 text-sm hover:bg-slate-100">
+                                                    <Checkbox
+                                                        checked={selectedWards.includes(w)}
+                                                        onCheckedChange={(on) => setSelectedWards((cur) => (on ? [...cur, w] : cur.filter((x) => x !== w)))}
+                                                    />
+                                                    {w}
+                                                </label>
+                                            ))}
+                                        </PopoverContent>
+                                    </Popover>
                                     <Select value={status} onValueChange={setStatus}>
                                         <SelectTrigger aria-label="Status" className="h-8">
                                             <SelectValue />
@@ -209,6 +337,15 @@ export function App({ onCount }: { onCount: (n: number) => void }) {
                                             ))}
                                         </SelectContent>
                                     </Select>
+                                    <Select value={boarders} onValueChange={setBoarders}>
+                                        <SelectTrigger aria-label="Medical boarders" className="h-8 w-56">
+                                            <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value={ALL}>All patients</SelectItem>
+                                            <SelectItem value="boarders">Medical boarders only</SelectItem>
+                                        </SelectContent>
+                                    </Select>
                                     <Button variant="ghost" size="sm" className="ml-auto" onClick={resetFilters}>
                                         Reset filters
                                     </Button>
@@ -219,8 +356,105 @@ export function App({ onCount }: { onCount: (n: number) => void }) {
                         </Card>
 
                         <div className="grid gap-4 md:grid-cols-2">
-                            <WardChart title="Patients per ward" data={perWard} color="#2563eb" />
-                            <WardChart title="No PCP per ward" data={noPcpPerWard} color="#2563eb" />
+                            <Card>
+                                <CardHeader>
+                                    <CardTitle>No PCP waiting time</CardTitle>
+                                </CardHeader>
+                                <CardContent>
+                                    <ChartContainer config={{ value: { label: "Patients", color: "#16a34a" } }}>
+                                        <BarChart data={ageing}>
+                                            <CartesianGrid vertical={false} />
+                                            <XAxis dataKey="name" interval={0} tickLine={false} />
+                                            <YAxis allowDecimals={false} tickLine={false} axisLine={false} />
+                                            <Tooltip content={<ChartTooltipContent />} cursor={{ fill: "rgba(100,116,139,0.1)" }} />
+                                            <Bar dataKey="value" radius={[4, 4, 0, 0]}>
+                                                {ageing.map((d) => (
+                                                    <Cell key={d.name} fill={d.color} />
+                                                ))}
+                                            </Bar>
+                                        </BarChart>
+                                    </ChartContainer>
+                                </CardContent>
+                            </Card>
+                            <Card>
+                                <CardHeader>
+                                    <CardTitle>Ward summary</CardTitle>
+                                </CardHeader>
+                                <CardContent className="max-h-80 overflow-auto p-0">
+                                    <Table>
+                                        <TableHeader>
+                                            <TableRow>
+                                                {["Ward", "Patients", "No PCP", "Breached", "Due soon", "% seen", "Oldest wait"].map((h) => (
+                                                    <TableHead key={h}>{h}</TableHead>
+                                                ))}
+                                            </TableRow>
+                                        </TableHeader>
+                                        <TableBody>
+                                            {wardSummary.map((w) => (
+                                                <TableRow key={w.ward}>
+                                                    <TableCell>{w.ward}</TableCell>
+                                                    <TableCell>{w.total}</TableCell>
+                                                    <TableCell>{w.noPcp}</TableCell>
+                                                    <TableCell style={w.breached ? { color: BAND_COLORS.Breached, fontWeight: 600 } : undefined}>{w.breached}</TableCell>
+                                                    <TableCell style={w.dueSoon ? { color: BAND_COLORS["Due soon"], fontWeight: 600 } : undefined}>{w.dueSoon}</TableCell>
+                                                    <TableCell>{w.seen}%</TableCell>
+                                                    <TableCell>{w.oldest === null ? "" : duration(w.oldest)}</TableCell>
+                                                </TableRow>
+                                            ))}
+                                        </TableBody>
+                                    </Table>
+                                </CardContent>
+                            </Card>
+                        </div>
+
+                        <Card>
+                            <CardHeader>
+                                <CardTitle>No PCP priority list ({waiting.length})</CardTitle>
+                            </CardHeader>
+                            <CardContent className="max-h-96 overflow-auto p-0">
+                                <Table>
+                                    <TableHeader>
+                                        <TableRow>
+                                            {["Ward", "Bed", "Surname", "Forename", "Admitted", "Waiting", "Time left", "Band"].map((h) => (
+                                                <TableHead key={h}>{h}</TableHead>
+                                            ))}
+                                        </TableRow>
+                                    </TableHeader>
+                                    <TableBody>
+                                        {waiting.map(({ p, hrs }, i) => (
+                                            <TableRow key={`${p.ward}-${p.bed}-${p.mrn}-${i}`}>
+                                                <TableCell>{p.ward}</TableCell>
+                                                <TableCell>{p.bed}</TableCell>
+                                                <TableCell>{p.surname}</TableCell>
+                                                <TableCell>{p.forename}</TableCell>
+                                                <TableCell>{p.admitDateTime}</TableCell>
+                                                <TableCell>{duration(hrs)}</TableCell>
+                                                <TableCell>{hrs >= 24 ? `Overdue ${duration(hrs - 24)}` : duration(24 - hrs)}</TableCell>
+                                                <TableCell style={{ color: BAND_COLORS[bandOf(hrs)], fontWeight: 600 }}>{bandOf(hrs)}</TableCell>
+                                            </TableRow>
+                                        ))}
+                                    </TableBody>
+                                </Table>
+                            </CardContent>
+                        </Card>
+
+                        <div className="grid gap-4 md:grid-cols-2">
+                            <Card className="md:col-span-2">
+                                <CardHeader>
+                                    <CardTitle>Patients per ward</CardTitle>
+                                </CardHeader>
+                                <CardContent>
+                                    <ChartContainer config={{ value: { label: "Patients", color: "#2563eb" } }}>
+                                        <BarChart data={perWard}>
+                                            <CartesianGrid vertical={false} />
+                                            <XAxis dataKey="name" interval={0} angle={-45} textAnchor="end" height={60} tickLine={false} />
+                                            <YAxis allowDecimals={false} tickLine={false} axisLine={false} />
+                                            <Tooltip content={<ChartTooltipContent />} cursor={{ fill: "rgba(100,116,139,0.1)" }} />
+                                            <Bar dataKey="value" fill={chartColor("value")} radius={[4, 4, 0, 0]} />
+                                        </BarChart>
+                                    </ChartContainer>
+                                </CardContent>
+                            </Card>
                             <Card>
                                 <CardHeader>
                                     <CardTitle>Status split</CardTitle>
