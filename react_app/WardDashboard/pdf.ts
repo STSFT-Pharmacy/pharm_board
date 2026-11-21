@@ -61,3 +61,5 @@ export async function pdfToText(data: Uint8Array): Promise<string> {
         )
         .join("\n\f");
 }
+
+export const openPdf = (data: Uint8Array) => pdfjs.getDocument({ data, isEvalSupported: false }).promise;

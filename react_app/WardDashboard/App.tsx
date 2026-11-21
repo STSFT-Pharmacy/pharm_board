@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Bar, BarChart, CartesianGrid, Cell, Legend, Pie, PieChart, Tooltip, XAxis, YAxis } from "recharts";
-import { ArrowDown, ArrowUp, Check, ChevronDown, Copy, Loader2, Upload } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, ChevronDown, BookOpen, Copy, Loader2, Upload, X } from "lucide-react";
 import { version } from "../package.json";
 import { directorateOf, isMedicalBoarder, isWardList, latestStatus, parseWardList, type Patient } from "./parse";
-import { pdfToText } from "./pdf";
+import { GUIDE_PDF } from "./guide";
+import { openPdf, pdfToText } from "./pdf";
 import { Button } from "./components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "./components/ui/card";
 import { Checkbox } from "./components/ui/checkbox";
@@ -108,11 +109,40 @@ export function App({ onCount }: { onCount: (n: number) => void }) {
     const [boarders, setBoarders] = useState(ALL);
     const [loading, setLoading] = useState("");
     const [copied, setCopied] = useState("");
+    const [guide, setGuide] = useState(false);
+    const [guideStatus, setGuideStatus] = useState("");
+    const guideHost = useRef<HTMLDivElement>(null);
+    const guideDrawn = useRef(false);
     const [admit, setAdmit] = useState(EMPTY_TIME);
     const [statusTime, setStatusTime] = useState(EMPTY_TIME);
     const [sort, setSort] = useState({ key: "ward", dir: 1 });
 
     useEffect(() => onCount(patients.length), [patients.length]);
+
+    useEffect(() => {
+        if (!guide || guideDrawn.current || !GUIDE_PDF) return;
+        guideDrawn.current = true;
+        setGuideStatus("Loading guide");
+        (async () => {
+            try {
+                const doc = await openPdf(Uint8Array.from(atob(GUIDE_PDF), (c) => c.charCodeAt(0)));
+                for (let n = 1; n <= doc.numPages; n++) {
+                    const page = await doc.getPage(n);
+                    const viewport = page.getViewport({ scale: 1.5 });
+                    const canvas = document.createElement("canvas");
+                    canvas.width = viewport.width;
+                    canvas.height = viewport.height;
+                    canvas.className = "h-auto w-full rounded-md border border-slate-200 bg-white shadow-sm";
+                    await page.render({ canvasContext: canvas.getContext("2d"), viewport }).promise;
+                    guideHost.current?.appendChild(canvas);
+                }
+                setGuideStatus("");
+            } catch (err) {
+                guideDrawn.current = false;
+                setGuideStatus(`Could not open the guide (${(err as Error).message}).`);
+            }
+        })();
+    }, [guide]);
 
     const load = async (list: File[]) => {
         const nextPatients: Patient[] = [];
@@ -262,6 +292,10 @@ export function App({ onCount }: { onCount: (n: number) => void }) {
                         </Button>
                     )}
                     <span className="text-sm text-slate-500">{files.join(", ")}</span>
+                    <Button variant="success" className="ml-auto" onClick={() => setGuide((g) => !g)}>
+                        {guide ? <X className="h-4 w-4" /> : <BookOpen className="h-4 w-4" />}
+                        {guide ? "Close guide" : "Guide"}
+                    </Button>
                     {loading && (
                         <span role="status" className="flex items-center gap-2 text-sm text-slate-700">
                             <Loader2 className="h-4 w-4 animate-spin" />
@@ -270,6 +304,7 @@ export function App({ onCount }: { onCount: (n: number) => void }) {
                     )}
                 </div>
 
+                <div className={guide ? "hidden" : "flex flex-col gap-4"}>
                 {warnings.map((w) => (
                     <p key={w} className="text-sm text-red-600">
                         Check: {w}
@@ -527,6 +562,13 @@ export function App({ onCount }: { onCount: (n: number) => void }) {
                         </Card>
                     </>
                 )}
+                </div>
+
+                <div className={guide ? "mx-auto flex w-full max-w-4xl flex-col gap-4" : "hidden"}>
+                    {!GUIDE_PDF && <p className="py-16 text-center text-slate-500">The guide has not been added to this build yet.</p>}
+                    {guideStatus && <p className="text-sm text-slate-600">{guideStatus}</p>}
+                    <div ref={guideHost} className="flex flex-col gap-4" />
+                </div>
             </div>
         </div>
     );

@@ -12,7 +12,7 @@
     "start:watch": "npm run prep && pcf-scripts start watch",
     "refreshTypes": "pcf-scripts refreshTypes",
     "css": "tailwindcss -i WardDashboard/css/tailwind.css -o WardDashboard/css/app.css --minify",
-    "prep": "node scripts/clinicians.mjs && npm run css"
+    "prep": "node scripts/clinicians.mjs && node scripts/guide.mjs && npm run css"
   },
   "dependencies": {
     "@radix-ui/react-checkbox": "^1.4.1",
