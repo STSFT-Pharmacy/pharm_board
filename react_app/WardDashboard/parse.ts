@@ -157,6 +157,8 @@ const DIRECTORATES: [string, string[]][] = [
     ["Paediatrics", ["F63", "F64", "F65", "NICU"]],
 ];
 
+export const ALL_WARDS = ["DGB20", "DGB21", "DGB22", "DGB26", "DGB28", "DGC30", "DGC31", "DGC32", "DGC33", "DGC36", "DGCCU", "DGCPAU", "DGD40", "DGD41", "DGD42", "DGD46", "DGD47", "DGD48", "DGE50", "DGE51", "DGE52", "DGE53", "DGE54", "DGE55", "DGE56", "DGE58", "DGF61", "DGF62", "DGF63", "DGF64", "DGF65", "DGNICU", "EAU-SR", "EAU:1-3", "EAU:4-6", "SDEC-INP", "STEAU", "STWARD1", "STWARD2", "STWARD3", "STWARD5", "STWARD6", "STWARD7", "STWARD8", "STSURGIP", "STWARD10", "STWARD12"];
+
 export const directorateOf = (ward: string) => {
     const code = ward.toUpperCase();
     if (code.startsWith("ST")) return "South Tyneside";

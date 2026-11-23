@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Bar, BarChart, CartesianGrid, Cell, Legend, Pie, PieChart, Tooltip, XAxis, YAxis } from "recharts";
 import { ArrowDown, ArrowUp, Check, ChevronDown, BookOpen, Copy, Loader2, Upload, X } from "lucide-react";
 import { version } from "../package.json";
-import { directorateOf, isMedicalBoarder, isWardList, latestStatus, parseWardList, type Patient } from "./parse";
+import { ALL_WARDS, directorateOf, isMedicalBoarder, isWardList, latestStatus, parseWardList, type Patient } from "./parse";
 import { GUIDE_PDF } from "./guide";
 import { openPdf, pdfToText } from "./pdf";
 import { Button } from "./components/ui/button";
@@ -11,6 +11,7 @@ import { Checkbox } from "./components/ui/checkbox";
 import { Popover, PopoverContent, PopoverTrigger } from "./components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./components/ui/select";
 import { ChartContainer, ChartLegendContent, ChartTooltipContent, chartColor } from "./components/ui/chart";
+import { FilterField } from "./components/FilterField";
 import { EMPTY_TIME, TimeFilter, timeOk } from "./components/TimeFilter";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./components/ui/table";
 
@@ -109,6 +110,8 @@ export function App({ onCount }: { onCount: (n: number) => void }) {
     const [boarders, setBoarders] = useState(ALL);
     const [loading, setLoading] = useState("");
     const [copied, setCopied] = useState("");
+    const [wardsCopied, setWardsCopied] = useState("");
+    const [cellCopied, setCellCopied] = useState("");
     const [guide, setGuide] = useState(false);
     const [guideStatus, setGuideStatus] = useState("");
     const guideHost = useRef<HTMLDivElement>(null);
@@ -194,6 +197,20 @@ export function App({ onCount }: { onCount: (n: number) => void }) {
         setTimeout(() => setCopied(""), 3000);
     };
 
+    const copyWards = async () => {
+        setWardsCopied((await copyText(ALL_WARDS.join("\n"))) ? `Copied ${ALL_WARDS.length} ward codes` : "Copy failed");
+        setTimeout(() => setWardsCopied(""), 3000);
+    };
+
+    const cellCopy = (text: string) => ({
+        title: "Click to copy",
+        className: "cursor-pointer hover:bg-slate-100",
+        onClick: async () => {
+            setCellCopied((await copyText(text)) ? `Copied ${text}` : "Copy failed");
+            setTimeout(() => setCellCopied(""), 2000);
+        },
+    });
+
     const directorates = useMemo(() => [...new Set(patients.map((p) => directorateOf(p.ward)))].sort(), [patients]);
     const wardOptions = useMemo(
         () => [...new Set(patients.filter((p) => directorate === ALL || directorateOf(p.ward) === directorate).map((p) => chartWard(p.ward)))].sort(),
@@ -260,8 +277,8 @@ export function App({ onCount }: { onCount: (n: number) => void }) {
     const picker = (
         <Button asChild variant="outline">
             <label className="cursor-pointer">
-                <Upload className="h-4 w-4" />
-                Choose reports
+                {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
+                {loading ? `Importing ${loading}` : "Choose reports"}
                 <input
                     disabled={!!loading}
                     type="file"
@@ -285,6 +302,10 @@ export function App({ onCount }: { onCount: (n: number) => void }) {
                         Ward List Dashboard <span className="text-sm font-normal text-slate-500">v{version}</span>
                     </h1>
                     {(patients.length > 0 || loading) && picker}
+                    <Button variant="outline" title="Copy every ward code to paste into Excel" onClick={copyWards}>
+                        {wardsCopied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+                        {wardsCopied || "Copy all ward codes"}
+                    </Button>
                     {patients.length > 0 && (
                         <Button variant="destructive" title="Copy patients (no NHS number) to paste into Excel" onClick={copyRows}>
                             {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
@@ -292,16 +313,15 @@ export function App({ onCount }: { onCount: (n: number) => void }) {
                         </Button>
                     )}
                     <span className="text-sm text-slate-500">{files.join(", ")}</span>
-                    <Button variant="success" className="ml-auto" onClick={() => setGuide((g) => !g)}>
+                    {cellCopied && (
+                        <span role="status" className="ml-auto text-sm text-slate-700">
+                            {cellCopied}
+                        </span>
+                    )}
+                    <Button variant="success" size="sm" className={cellCopied ? "" : "ml-auto"} onClick={() => setGuide((g) => !g)}>
                         {guide ? <X className="h-4 w-4" /> : <BookOpen className="h-4 w-4" />}
                         {guide ? "Close guide" : "Guide"}
                     </Button>
-                    {loading && (
-                        <span role="status" className="flex items-center gap-2 text-sm text-slate-700">
-                            <Loader2 className="h-4 w-4 animate-spin" />
-                            Importing {loading}
-                        </span>
-                    )}
                 </div>
 
                 <div className={guide ? "hidden" : "flex flex-col gap-4"}>
@@ -317,70 +337,78 @@ export function App({ onCount }: { onCount: (n: number) => void }) {
                     <>
                         <Card>
                             <CardContent className="flex flex-col gap-2 p-3">
-                                <div className="flex flex-wrap items-center gap-2">
-                                    <Select
-                                        value={directorate}
-                                        onValueChange={(d) => {
-                                            setDirectorate(d);
-                                            setSelectedWards([]);
-                                        }}
-                                    >
-                                        <SelectTrigger aria-label="Directorate" className="h-8">
-                                            <SelectValue />
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                            <SelectItem value={ALL}>All directorates</SelectItem>
-                                            {directorates.map((d) => (
-                                                <SelectItem key={d} value={d}>
-                                                    {d}
-                                                </SelectItem>
-                                            ))}
-                                        </SelectContent>
-                                    </Select>
-                                    <Popover>
-                                        <PopoverTrigger asChild>
-                                            <Button variant="outline" size="sm" className="h-8 w-44 justify-between font-normal" aria-label="Wards">
-                                                {selectedWards.length === 0 ? "All wards" : selectedWards.length === 1 ? selectedWards[0] : `${selectedWards.length} wards`}
-                                                <ChevronDown className="h-4 w-4 opacity-50" />
-                                            </Button>
-                                        </PopoverTrigger>
-                                        <PopoverContent className="flex max-h-80 w-56 flex-col gap-1 overflow-auto p-2">
-                                            <Button variant="ghost" size="sm" className="justify-start" onClick={() => setSelectedWards([])}>
-                                                Clear selection
-                                            </Button>
-                                            {wardOptions.map((w) => (
-                                                <label key={w} className="flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1 text-sm hover:bg-slate-100">
-                                                    <Checkbox
-                                                        checked={selectedWards.includes(w)}
-                                                        onCheckedChange={(on) => setSelectedWards((cur) => (on ? [...cur, w] : cur.filter((x) => x !== w)))}
-                                                    />
-                                                    {w}
-                                                </label>
-                                            ))}
-                                        </PopoverContent>
-                                    </Popover>
-                                    <Select value={status} onValueChange={setStatus}>
-                                        <SelectTrigger aria-label="Status" className="h-8">
-                                            <SelectValue />
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                            <SelectItem value={ALL}>All statuses</SelectItem>
-                                            {statuses.map((s) => (
-                                                <SelectItem key={s} value={s}>
-                                                    {s}
-                                                </SelectItem>
-                                            ))}
-                                        </SelectContent>
-                                    </Select>
-                                    <Select value={boarders} onValueChange={setBoarders}>
-                                        <SelectTrigger aria-label="Medical boarders" className="h-8 w-56">
-                                            <SelectValue />
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                            <SelectItem value={ALL}>All patients</SelectItem>
-                                            <SelectItem value="boarders">Medical boarders only</SelectItem>
-                                        </SelectContent>
-                                    </Select>
+                                <div className="flex flex-wrap items-end gap-2">
+                                    <FilterField label="Directorate">
+                                        <Select
+                                            value={directorate}
+                                            onValueChange={(d) => {
+                                                setDirectorate(d);
+                                                setSelectedWards([]);
+                                            }}
+                                        >
+                                            <SelectTrigger aria-label="Directorate" className="h-8">
+                                                <SelectValue />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                                <SelectItem value={ALL}>All directorates</SelectItem>
+                                                {directorates.map((d) => (
+                                                    <SelectItem key={d} value={d}>
+                                                        {d}
+                                                    </SelectItem>
+                                                ))}
+                                            </SelectContent>
+                                        </Select>
+                                    </FilterField>
+                                    <FilterField label="Wards">
+                                        <Popover>
+                                            <PopoverTrigger asChild>
+                                                <Button variant="outline" size="sm" className="h-8 w-44 justify-between font-normal" aria-label="Wards">
+                                                    {selectedWards.length === 0 ? "All wards" : selectedWards.length === 1 ? selectedWards[0] : `${selectedWards.length} wards`}
+                                                    <ChevronDown className="h-4 w-4 opacity-50" />
+                                                </Button>
+                                            </PopoverTrigger>
+                                            <PopoverContent className="flex max-h-80 w-56 flex-col gap-1 overflow-auto p-2">
+                                                <Button variant="ghost" size="sm" className="justify-start" onClick={() => setSelectedWards([])}>
+                                                    Clear selection
+                                                </Button>
+                                                {wardOptions.map((w) => (
+                                                    <label key={w} className="flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1 text-sm hover:bg-slate-100">
+                                                        <Checkbox
+                                                            checked={selectedWards.includes(w)}
+                                                            onCheckedChange={(on) => setSelectedWards((cur) => (on ? [...cur, w] : cur.filter((x) => x !== w)))}
+                                                        />
+                                                        {w}
+                                                    </label>
+                                                ))}
+                                            </PopoverContent>
+                                        </Popover>
+                                    </FilterField>
+                                    <FilterField label="Status">
+                                        <Select value={status} onValueChange={setStatus}>
+                                            <SelectTrigger aria-label="Status" className="h-8">
+                                                <SelectValue />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                                <SelectItem value={ALL}>All statuses</SelectItem>
+                                                {statuses.map((s) => (
+                                                    <SelectItem key={s} value={s}>
+                                                        {s}
+                                                    </SelectItem>
+                                                ))}
+                                            </SelectContent>
+                                        </Select>
+                                    </FilterField>
+                                    <FilterField label="Medical boarders">
+                                        <Select value={boarders} onValueChange={setBoarders}>
+                                            <SelectTrigger aria-label="Medical boarders" className="h-8 w-56">
+                                                <SelectValue />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                                <SelectItem value={ALL}>All patients</SelectItem>
+                                                <SelectItem value="boarders">Medical boarders only</SelectItem>
+                                            </SelectContent>
+                                        </Select>
+                                    </FilterField>
                                     <Button variant="ghost" size="sm" className="ml-auto" onClick={resetFilters}>
                                         Reset filters
                                     </Button>
@@ -427,13 +455,17 @@ export function App({ onCount }: { onCount: (n: number) => void }) {
                                         <TableBody>
                                             {wardSummary.map((w) => (
                                                 <TableRow key={w.ward}>
-                                                    <TableCell>{w.ward}</TableCell>
-                                                    <TableCell>{w.total}</TableCell>
-                                                    <TableCell>{w.noPcp}</TableCell>
-                                                    <TableCell style={w.breached ? { color: BAND_COLORS.Breached, fontWeight: 600 } : undefined}>{w.breached}</TableCell>
-                                                    <TableCell style={w.dueSoon ? { color: BAND_COLORS["Due soon"], fontWeight: 600 } : undefined}>{w.dueSoon}</TableCell>
-                                                    <TableCell>{w.seen}%</TableCell>
-                                                    <TableCell>{w.oldest === null ? "" : duration(w.oldest)}</TableCell>
+                                                    <TableCell {...cellCopy(w.ward)}>{w.ward}</TableCell>
+                                                    <TableCell {...cellCopy(String(w.total))}>{w.total}</TableCell>
+                                                    <TableCell {...cellCopy(String(w.noPcp))}>{w.noPcp}</TableCell>
+                                                    <TableCell {...cellCopy(String(w.breached))} style={w.breached ? { color: BAND_COLORS.Breached, fontWeight: 600 } : undefined}>
+                                                        {w.breached}
+                                                    </TableCell>
+                                                    <TableCell {...cellCopy(String(w.dueSoon))} style={w.dueSoon ? { color: BAND_COLORS["Due soon"], fontWeight: 600 } : undefined}>
+                                                        {w.dueSoon}
+                                                    </TableCell>
+                                                    <TableCell {...cellCopy(`${w.seen}%`)}>{w.seen}%</TableCell>
+                                                    <TableCell {...cellCopy(w.oldest === null ? "" : duration(w.oldest))}>{w.oldest === null ? "" : duration(w.oldest)}</TableCell>
                                                 </TableRow>
                                             ))}
                                         </TableBody>
@@ -458,14 +490,16 @@ export function App({ onCount }: { onCount: (n: number) => void }) {
                                     <TableBody>
                                         {waiting.map(({ p, hrs }, i) => (
                                             <TableRow key={`${p.ward}-${p.bed}-${p.mrn}-${i}`}>
-                                                <TableCell>{p.ward}</TableCell>
-                                                <TableCell>{p.bed}</TableCell>
-                                                <TableCell>{p.surname}</TableCell>
-                                                <TableCell>{p.forename}</TableCell>
-                                                <TableCell>{p.admitDateTime}</TableCell>
-                                                <TableCell>{duration(hrs)}</TableCell>
-                                                <TableCell>{hrs >= 24 ? `Overdue ${duration(hrs - 24)}` : duration(24 - hrs)}</TableCell>
-                                                <TableCell style={{ color: BAND_COLORS[bandOf(hrs)], fontWeight: 600 }}>{bandOf(hrs)}</TableCell>
+                                                <TableCell {...cellCopy(p.ward)}>{p.ward}</TableCell>
+                                                <TableCell {...cellCopy(p.bed)}>{p.bed}</TableCell>
+                                                <TableCell {...cellCopy(p.surname)}>{p.surname}</TableCell>
+                                                <TableCell {...cellCopy(p.forename)}>{p.forename}</TableCell>
+                                                <TableCell {...cellCopy(p.admitDateTime)}>{p.admitDateTime}</TableCell>
+                                                <TableCell {...cellCopy(duration(hrs))}>{duration(hrs)}</TableCell>
+                                                <TableCell {...cellCopy(hrs >= 24 ? `Overdue ${duration(hrs - 24)}` : duration(24 - hrs))}>
+                                                    {hrs >= 24 ? `Overdue ${duration(hrs - 24)}` : duration(24 - hrs)}
+                                                </TableCell>
+                                                <TableCell {...cellCopy(bandOf(hrs))} style={{ color: BAND_COLORS[bandOf(hrs)], fontWeight: 600 }}>{bandOf(hrs)}</TableCell>
                                             </TableRow>
                                         ))}
                                     </TableBody>
@@ -503,6 +537,7 @@ export function App({ onCount }: { onCount: (n: number) => void }) {
                                                 ))}
                                             </Pie>
                                             <Tooltip content={<ChartTooltipContent />} />
+                                            <Legend content={<ChartLegendContent />} />
                                         </PieChart>
                                     </ChartContainer>
                                 </CardContent>
@@ -550,7 +585,7 @@ export function App({ onCount }: { onCount: (n: number) => void }) {
                                         {rows.map((p, i) => (
                                             <TableRow key={`${p.ward}-${p.bed}-${p.mrn}-${i}`}>
                                                 {COLUMNS.map((c) => (
-                                                    <TableCell key={c.key} style={c.key === "status" ? { color: colorOf(statusOf(p)), fontWeight: 600 } : undefined}>
+                                                    <TableCell key={c.key} {...cellCopy(c.get(p))} style={c.key === "status" ? { color: colorOf(statusOf(p)), fontWeight: 600 } : undefined}>
                                                         {c.get(p)}
                                                     </TableCell>
                                                 ))}
