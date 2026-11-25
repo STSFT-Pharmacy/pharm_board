@@ -10,7 +10,7 @@ export class WardDashboard implements ComponentFramework.StandardControl<IInputs
 
     public init(context: ComponentFramework.Context<IInputs>, notifyOutputChanged: () => void, state: ComponentFramework.Dictionary, container: HTMLDivElement): void {
         this.notifyOutputChanged = notifyOutputChanged;
-        container.className = "ward-dashboard h-full w-full overflow-auto";
+        container.className = "pharm-board h-full w-full overflow-auto";
         this.root = createRoot(container);
         this.root.render(
             createElement(App, {

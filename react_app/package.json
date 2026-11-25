@@ -1,6 +1,6 @@
 {
-  "name": "ward-dashboard",
-  "version": "0.0.2",
+  "name": "pharm_board",
+  "version": "1.0.0",
   "description": "Project containing your PowerApps Component Framework (PCF) control.",
   "scripts": {
     "build": "npm run prep && pcf-scripts build",

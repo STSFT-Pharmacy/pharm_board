@@ -1,4 +1,4 @@
-# Ward List Converter
+# PharmBoard
 
 A single web page that reads Pharmacy **Ward List** reports (PDF or text), lets you filter the patients, and exports an **Excel table** (`WardList`) with one row per patient. A Power Automate flow can then read that table row by row.
 

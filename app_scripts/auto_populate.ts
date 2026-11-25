@@ -1,4 +1,4 @@
-// Office Script: updates the SURG workload tracker from the Ward List Dashboard's "Copy patients" output
+// Office Script: updates the SURG workload tracker from the PharmBoard's "Copy patients" output
 // pasted at A1 of the "Import" sheet.
 //
 // Updates
