@@ -2,6 +2,7 @@
 # Only the dummy example fixtures (tests/fixtures/dg06wardlist*) may be committed.
 tests/fixtures/test_pdf_output.pdf
 tests/fixtures/real_*
+unreviewed*.pdf
 tests/output/
 
 # Temporary test page written next to the source by tests/run_tests.py
@@ -17,3 +18,4 @@ Thumbs.db
 ~$*
 .vscode/
 .idea/
+*.xlsx

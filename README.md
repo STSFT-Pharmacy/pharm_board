@@ -1,6 +1,6 @@
 # PharmBoard
 
-Power Apps code component (React, PCF) that reads Ward List reports (PDF or text) and shows a patient dashboard. Everything runs in the browser and nothing is uploaded.
+Power Apps code component (React, PCF) that reads Ward List reports (PDF or text) and shows a patient dashboard. An unreviewed items report can be loaded with it to add unreviewed counts to Copy patients. Everything runs in the browser and nothing is uploaded.
 
 ## Local development
 
