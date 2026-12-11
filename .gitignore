@@ -3,6 +3,9 @@
 tests/fixtures/test_pdf_output.pdf
 tests/fixtures/real_*
 unreviewed*.pdf
+wardlist*.pdf
+ward list*.pdf
+
 tests/output/
 
 # Temporary test page written next to the source by tests/run_tests.py
