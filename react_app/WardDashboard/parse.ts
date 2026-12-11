@@ -151,7 +151,7 @@ export function parseWardList(text: string, fileName: string): ParseResult {
 
 const DIRECTORATES: [string, string[]][] = [
     ["Surgery", ["C30", "C31", "C33", "C36", "D41", "D42", "D47", "D48"]],
-    ["COTE", ["B21", "D46", "E51", "E52", "E53", "E56", "E58", "F61"]],
+    ["COTE", ["B21", "D46", "E51", "E52", "E53", "E56", "E58", "F61", "F62"]],
     ["Medicine", ["B26", "B28", "D40", "E50", "E54", "E55"]],
     ["Emergency", ["EAU", "B20", "B22", "CCU", "CPAU"]],
     ["Paediatrics", ["F63", "F64", "F65", "NICU"]],
